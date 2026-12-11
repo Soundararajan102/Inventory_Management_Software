@@ -502,13 +502,20 @@ export default function POS() {
     }).catch(console.error);
   }, [sourceType, sourceWarehouseId, isViewOnly, activeSaleId, posMode]);
 
-  const displayProducts = search.trim() === '' 
-    ? [] 
+  const displayProducts = (search.trim() === ''
+    ? products
     : products.filter(p => 
         p.name.toLowerCase().includes(search.toLowerCase()) || 
         (p.model && p.model.toLowerCase().includes(search.toLowerCase())) ||
         (p.barcode && p.barcode.toLowerCase().includes(search.toLowerCase()))
-      );
+      )
+  )
+    .slice()
+    .sort((a, b) => {
+      const nameCmp = (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+      if (nameCmp !== 0) return nameCmp;
+      return (a.model || '').localeCompare(b.model || '', undefined, { sensitivity: 'base' });
+    });
 
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -2610,15 +2617,7 @@ export default function POS() {
 
             {/* Products Search Results Container */}
             <div className="flex-1 overflow-y-auto min-h-0">
-              {search.trim() === '' ? (
-                <div className="py-16 text-center text-xs text-muted flex flex-col items-center justify-center select-none">
-                  <Search className="w-10 h-10 mb-3 text-muted/30 stroke-1" />
-                  <p className="font-medium text-ink text-xs">Search for products</p>
-                  <p className="text-[11px] text-muted mt-1 max-w-[200px]">
-                    Type product name or model number to search and add to bill
-                  </p>
-                </div>
-              ) : displayProducts.length > 0 ? (
+              {displayProducts.length > 0 ? (
                 <div className="bg-canvas border border-hairline rounded-lg shadow-xs overflow-hidden divide-y divide-hairline">
                   {displayProducts.map((p, index) => {
                     const totalInCart = cart.filter(c => c.id === p.id).reduce((sum, c) => sum + c.cart_qty, 0);

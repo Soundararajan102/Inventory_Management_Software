@@ -680,6 +680,88 @@ export default function Contacts() {
     }, 150);
   };
 
+  // Print Outstanding Dues PDF (from "With Dues" filter)
+  const handlePrintDuesPDF = () => {
+    if (!selectedParty || !profileData) return;
+    const dueBills = sortedProfileBills.filter(b => b.due_amount > 0 && b.status !== 'Returned');
+    if (dueBills.length === 0) return;
+
+    let totalQty = 0;
+    let totalBilled = 0;
+    let totalPaid = 0;
+    let totalDue = 0;
+
+    const printRows = dueBills.map(b => {
+      const dt = formatDateTime(b.date);
+      const origQty = b.total_quantity || b.item_count || 0;
+      const retQty = b.total_returned_qty || 0;
+      const activeQty = Math.max(0, origQty - retQty);
+      const paidAmt = b.paid_amount ?? Math.max(0, b.net_amount - b.due_amount);
+      const days = getDaysElapsed(b.date);
+
+      totalQty += activeQty;
+      totalBilled += b.net_amount || 0;
+      totalPaid += paidAmt;
+      totalDue += b.due_amount || 0;
+
+      return {
+        formattedDate: dt.time ? `${dt.date} ${dt.time}` : dt.date,
+        invoiceNo: b.invoice_number || '-',
+        productsSummary: b.products_bought ? b.products_bought.split('\n').filter(Boolean).join(', ') : '-',
+        qtyDisplay: retQty > 0 ? `${activeQty} (${retQty} ret)` : String(activeQty),
+        formattedNet: `₹${(b.net_amount || 0).toFixed(2)}`,
+        formattedPaid: `₹${paidAmt.toFixed(2)}`,
+        formattedDue: `₹${(b.due_amount || 0).toFixed(2)}`,
+        ageDisplay: days === 0 ? 'Today' : `${days}d`
+      };
+    });
+
+    setPrintData(null);
+    setLedgerReportPrintData({
+      reportTitle: `${activeTab === 'customers' ? 'CUSTOMER' : 'SUPPLIER'} OUTSTANDING DUES STATEMENT`,
+      subTitle: `Unpaid & Pending Bills (${dueBills.length})`,
+      partyDetails: {
+        name: selectedParty.name,
+        phone: selectedParty.phone || undefined,
+        address: selectedParty.address || undefined,
+        gstin: selectedParty.gstin ? selectedParty.gstin.toUpperCase() : undefined,
+        type: activeTab === 'customers' ? 'Customer' : 'Supplier',
+        closingBalance: totalDue
+      },
+      summaryCards: [
+        { label: 'Due Bills', value: dueBills.length },
+        { label: 'Total Billed', value: `₹${totalBilled.toFixed(2)}` },
+        { label: 'Total Paid', value: `₹${totalPaid.toFixed(2)}` },
+        { label: 'Total Outstanding Due', value: `₹${totalDue.toFixed(2)}`, highlight: true }
+      ],
+      columns: [
+        { header: 'Date', accessor: 'formattedDate' },
+        { header: activeTab === 'customers' ? 'Bill No' : 'Invoice #', accessor: 'invoiceNo' },
+        { header: 'Products', accessor: 'productsSummary' },
+        { header: 'Qty', accessor: 'qtyDisplay', align: 'center' },
+        { header: 'Bill Amt (₹)', accessor: 'formattedNet', align: 'right' },
+        { header: 'Paid (₹)', accessor: 'formattedPaid', align: 'right' },
+        { header: 'Due (₹)', accessor: 'formattedDue', align: 'right' },
+        { header: 'Age', accessor: 'ageDisplay', align: 'center' }
+      ],
+      rows: printRows,
+      totalRow: {
+        formattedDate: '',
+        invoiceNo: '',
+        productsSummary: 'Total',
+        qtyDisplay: String(totalQty),
+        formattedNet: `₹${totalBilled.toFixed(2)}`,
+        formattedPaid: `₹${totalPaid.toFixed(2)}`,
+        formattedDue: `₹${totalDue.toFixed(2)}`,
+        ageDisplay: ''
+      }
+    });
+
+    setTimeout(() => {
+      window.print();
+    }, 150);
+  };
+
   // Compute active list & metrics
   const partyList = activeTab === 'customers' ? customers : suppliers;
 
@@ -1036,9 +1118,22 @@ export default function Contacts() {
                       </button>
                     </div>
 
-                    <span className="text-[11px] text-muted">
-                      Showing {sortedProfileBills.length} bills with product breakdown
-                    </span>
+                    <div className="flex items-center gap-3">
+                      {billFilter === 'due' && dueBillsCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handlePrintDuesPDF}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 text-red-700 border border-red-500/25 transition-colors cursor-pointer"
+                          title="Export pending due bills as PDF"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          Export Dues PDF
+                        </button>
+                      )}
+                      <span className="text-[11px] text-muted">
+                        Showing {sortedProfileBills.length} bills with product breakdown
+                      </span>
+                    </div>
                   </div>
 
                   <div className="overflow-x-auto">
